@@ -1,14 +1,16 @@
 
-# Distributed Event Ticket Booking System
+# ResiliTix
+
+### A Fault-Tolerant Distributed Event Ticket Booking System
 
 ## SCS2314 – Middleware Architecture
 
-### Project Overview
+## Project Overview
 
-A fault-tolerant distributed event ticket booking system designed
-to maintain reliable and consistent ticket reservations during
-node failures, clock drift, concurrent requests and network
-partitions.
+ResiliTix is a fault-tolerant distributed event ticket booking
+system designed to maintain reliable and consistent ticket
+reservations during node failures, clock drift, concurrent
+requests and network partitions.
 
 The system uses a replicated cluster of five server nodes to
 prevent duplicate bookings and maintain data consistency while
@@ -49,7 +51,7 @@ handling failures and recovering failed nodes.
 
 ## System Architecture
 
-The system follows a client-server architecture consisting of:
+ResiliTix follows a client-server architecture consisting of:
 
 - Five distributed server nodes.
 - One elected leader and four followers during normal operation.
@@ -94,7 +96,7 @@ The system follows a client-server architecture consisting of:
 
 ## Project Structure
 
-    Fault-Tolerant-Distributed-System/
+    ResiliTix/
     |
     |-- src/
     |   |-- time_ordering/
@@ -191,7 +193,7 @@ after the initial system implementation.
 Submission deadline: 15 January 2027, 12:00 AM
 
 GitHub Repository:
-https://github.com/Adithya-SDK/Fault-Tolerant-Distributed-System
+https://github.com/Adithya-SDK/ResiliTix
 
 YouTube Demonstration Video: To be added.
 
