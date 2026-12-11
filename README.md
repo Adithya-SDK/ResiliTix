@@ -26,12 +26,12 @@ handling failures and recovering failed nodes.
 
 ## Team Members
 
-| Name | Index Number | Email | Responsibility |
+| Name | Index Number | Responsibility |
 |---|---|---|---|
-| Adithya | TBD | TBD | Replication and Consistency |
-| Senitha | TBD | TBD | Consensus |
-| Sadila | TBD | TBD | Fault Tolerance |
-| Thehara | TBD | TBD | Time and Ordering |
+| Adithya | 24001007 | Replication and Consistency |
+| Senitha | 24000906 | Consensus |
+| Sadila | 24000361 | Fault Tolerance |
+| Thehara | 24000353 | Time and Ordering |
 
 ## Technology Stack
 
