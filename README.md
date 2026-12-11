@@ -27,7 +27,7 @@ handling failures and recovering failed nodes.
 ## Team Members
 
 | Name | Index Number | Responsibility |
-|---|---|---|---|
+|---|---|---|
 | Adithya | 24001007 | Replication and Consistency |
 | Senitha | 24000906 | Consensus |
 | Sadila | 24000361 | Fault Tolerance |
