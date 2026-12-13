@@ -28,3 +28,12 @@ def test_node_rejects_second_candidate():
 
     assert result is False
     assert node.voted_for == "node1"
+
+def test_node_starts_election():
+    node = RaftNode(node_id="node1")
+
+    node.start_election()
+
+    assert node.state == NodeState.CANDIDATE
+    assert node.current_term == 1
+    assert node.voted_for == "node1"

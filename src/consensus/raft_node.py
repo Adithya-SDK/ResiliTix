@@ -33,3 +33,12 @@ class RaftNode:
             return True
 
         return False
+    def start_election(self):
+        # Increase the election term
+        self.current_term += 1
+
+        # Change state to Candidate
+        self.state = NodeState.CANDIDATE
+
+        # Vote for itself
+        self.voted_for = self.node_id
