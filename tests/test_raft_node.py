@@ -9,3 +9,22 @@ def test_new_node_starts_as_follower():
     assert node.state == NodeState.FOLLOWER
     assert node.current_term == 0
     assert node.voted_for is None
+
+def test_node_votes_for_candidate():
+    node = RaftNode(node_id="node2")
+
+    result = node.request_vote("node1", 1)
+
+    assert result is True
+    assert node.current_term == 1
+    assert node.voted_for == "node1"
+
+
+def test_node_rejects_second_candidate():
+    node = RaftNode(node_id="node2")
+
+    node.request_vote("node1", 1)
+    result = node.request_vote("node3", 1)
+
+    assert result is False
+    assert node.voted_for == "node1"
