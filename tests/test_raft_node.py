@@ -37,3 +37,42 @@ def test_node_starts_election():
     assert node.state == NodeState.CANDIDATE
     assert node.current_term == 1
     assert node.voted_for == "node1"
+
+
+def test_rejects_candidate_with_older_log_term():
+    node = RaftNode(node_id="node2")
+    node.last_log_index = 5
+    node.last_log_term = 3
+
+    result = node.request_vote("node1", 2, 5, 2)
+
+    assert result is False
+
+
+def test_rejects_candidate_with_shorter_log():
+    node = RaftNode(node_id="node2")
+    node.last_log_index = 5
+    node.last_log_term = 3
+
+    result = node.request_vote("node1", 2, 4, 3)
+
+    assert result is False
+
+
+def test_accepts_candidate_with_newer_log_term():
+    node = RaftNode(node_id="node2")
+    node.last_log_index = 5
+    node.last_log_term = 3
+
+    result = node.request_vote("node1", 2, 2, 4)
+
+    assert result is True
+
+def test_accepts_candidate_with_same_log():
+    node = RaftNode(node_id="node2")
+    node.last_log_index = 5
+    node.last_log_term = 3
+
+    result = node.request_vote("node1", 2, 5, 3)
+
+    assert result is True
