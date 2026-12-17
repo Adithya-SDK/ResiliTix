@@ -1,5 +1,8 @@
 import sqlite3
+import json
 from contextlib import closing
+
+import pytest
 
 from src.replication.storage import Storage
 
@@ -49,3 +52,83 @@ def test_database_persistence(tmp_path):
         ).fetchone()
 
     assert result == (3,)
+
+
+def test_load_metadata(tmp_path):
+    storage = Storage(tmp_path / "test.db")
+
+    assert storage.load_metadata() == {
+        "current_term": 0,
+        "voted_for": None,
+        "commit_index": 0,
+        "last_applied": 0
+    }
+
+
+def test_save_term_vote_persistence(tmp_path):
+    db_path = tmp_path / "test.db"
+
+    storage = Storage(db_path)
+    storage.save_term_vote(3, "node2")
+
+    restarted = Storage(db_path)
+    metadata = restarted.load_metadata()
+
+    assert metadata["current_term"] == 3
+    assert metadata["voted_for"] == "node2"
+
+
+def test_reject_invalid_vote_changes(tmp_path):
+    storage = Storage(tmp_path / "test.db")
+    storage.save_term_vote(3, "node2")
+
+    with pytest.raises(ValueError):
+        storage.save_term_vote(2, "node1")
+
+    with pytest.raises(ValueError):
+        storage.save_term_vote(3, "node3")
+
+    with pytest.raises(ValueError):
+        storage.save_term_vote(3, None)
+
+    assert storage.load_metadata()["voted_for"] == "node2"
+
+    storage.save_term_vote(4, None)
+
+    assert storage.load_metadata()["current_term"] == 4
+    assert storage.load_metadata()["voted_for"] is None
+
+
+def test_empty_log(tmp_path):
+    storage = Storage(tmp_path / "test.db")
+
+    assert storage.last_log() == (0, 0)
+    assert storage.get_entry(0) is None
+    assert storage.get_entry(1) is None
+
+
+def test_log_entry_retrieval(tmp_path):
+    db_path = tmp_path / "test.db"
+    storage = Storage(db_path)
+
+    command = {"operation": "noop"}
+
+    with closing(sqlite3.connect(db_path)) as conn:
+        conn.executemany("""
+            INSERT INTO raft_log (log_index, term, command)
+            VALUES (?, ?, ?)
+        """, [
+            (1, 2, json.dumps(command)),
+            (2, 3, json.dumps(command))
+        ])
+        conn.commit()
+
+    assert storage.last_log() == (2, 3)
+
+    assert storage.get_entry(1) == {
+        "index": 1,
+        "term": 2,
+        "command": command
+    }
+
+    assert storage.get_entry(3) is None

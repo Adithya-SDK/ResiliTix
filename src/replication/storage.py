@@ -1,4 +1,5 @@
 import sqlite3
+import json
 from contextlib import closing
 
 
@@ -42,3 +43,79 @@ class Storage:
                 );
             """)
             conn.commit()
+
+    def load_metadata(self):
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            conn.row_factory = sqlite3.Row
+
+            row = conn.execute("""
+                SELECT current_term, voted_for,
+                       commit_index, last_applied
+                FROM metadata
+                WHERE id = 1
+            """).fetchone()
+
+            return dict(row)
+
+    def save_term_vote(self, term, voted_for):
+        if type(term) is not int or term < 0:
+            raise ValueError("Invalid term")
+
+        if voted_for is not None and (
+            not isinstance(voted_for, str) or not voted_for
+        ):
+            raise ValueError("Invalid candidate ID")
+
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+
+                current_term, current_vote = conn.execute("""
+                    SELECT current_term, voted_for
+                    FROM metadata
+                    WHERE id = 1
+                """).fetchone()
+
+                if term < current_term:
+                    raise ValueError("Cannot save an older term")
+
+                if (
+                    term == current_term
+                    and current_vote is not None
+                    and voted_for != current_vote
+                ):
+                    raise ValueError("Conflicting vote in same term")
+
+                conn.execute("""
+                    UPDATE metadata
+                    SET current_term = ?, voted_for = ?
+                    WHERE id = 1
+                """, (term, voted_for))
+
+    def last_log(self):
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            row = conn.execute("""
+                SELECT log_index, term
+                FROM raft_log
+                ORDER BY log_index DESC
+                LIMIT 1
+            """).fetchone()
+
+            return row if row is not None else (0, 0)
+
+    def get_entry(self, index):
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            row = conn.execute("""
+                SELECT log_index, term, command
+                FROM raft_log
+                WHERE log_index = ?
+            """, (index,)).fetchone()
+
+            if row is None:
+                return None
+
+            return {
+                "index": row[0],
+                "term": row[1],
+                "command": json.loads(row[2])
+            }
