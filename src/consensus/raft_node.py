@@ -2,6 +2,8 @@
 from dataclasses import dataclass
 from enum import Enum
 
+from src.replication.storage import Storage
+
 
 class NodeState(str, Enum):
     FOLLOWER = "follower"
@@ -20,6 +22,20 @@ class RaftNode:
     last_log_index: int = 0
     last_log_term: int = 0
 
+    # Storage adapter
+    storage: Storage | None = None
+
+    def __post_init__(self):
+        if self.storage is not None:
+            metadata = self.storage.load_metadata()
+
+            self.current_term = metadata["current_term"]
+            self.voted_for = metadata["voted_for"]
+
+            self.last_log_index, self.last_log_term = (
+                self.storage.last_log()
+            )
+
     def request_vote(
         self,
         candidate_id: str,
@@ -32,8 +48,11 @@ class RaftNode:
         if candidate_term < self.current_term:
             return False
 
-        # Update term if candidate has a newer term
+        # Save a newer term before updating local state
         if candidate_term > self.current_term:
+            if self.storage is not None:
+                self.storage.save_term_vote(candidate_term, None)
+
             self.current_term = candidate_term
             self.voted_for = None
             self.state = NodeState.FOLLOWER
@@ -52,17 +71,26 @@ class RaftNode:
 
         # Vote if we haven't voted for another candidate
         if self.voted_for is None or self.voted_for == candidate_id:
+
+            # Persist the vote before granting it
+            if self.storage is not None:
+                self.storage.save_term_vote(
+                    self.current_term,
+                    candidate_id
+                )
+
             self.voted_for = candidate_id
             return True
 
         return False
 
     def start_election(self):
-        # Increase the election term
-        self.current_term += 1
+        new_term = self.current_term + 1
 
-        # Change state to Candidate
+        # Persist the new term and self-vote first
+        if self.storage is not None:
+            self.storage.save_term_vote(new_term, self.node_id)
+
+        self.current_term = new_term
         self.state = NodeState.CANDIDATE
-
-        # Vote for itself
         self.voted_for = self.node_id

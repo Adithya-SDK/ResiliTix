@@ -1,4 +1,4 @@
-
+from src.replication.storage import Storage
 from src.consensus.raft_node import RaftNode, NodeState
 
 
@@ -76,3 +76,24 @@ def test_accepts_candidate_with_same_log():
     result = node.request_vote("node1", 2, 5, 3)
 
     assert result is True
+
+
+def test_node_cannot_vote_twice_after_restart(tmp_path):
+    db_path = tmp_path / "raft_test.db"
+
+    # First instance votes for node2
+    storage1 = Storage(db_path)
+    node1 = RaftNode(node_id="node1", storage=storage1)
+
+    assert node1.request_vote("node2", 1) is True
+
+    # Simulate restart by creating a new node using the same database
+    storage2 = Storage(db_path)
+    restarted_node = RaftNode(node_id="node1", storage=storage2)
+
+    # It must remember its previous vote
+    assert restarted_node.current_term == 1
+    assert restarted_node.voted_for == "node2"
+
+    # It must reject a different candidate in the same term
+    assert restarted_node.request_vote("node3", 1) is False
