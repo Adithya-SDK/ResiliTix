@@ -1,3 +1,4 @@
+
 # Environment variables and secrets
 .env
 .env.*
@@ -16,8 +17,10 @@ Thumbs.db
 
 # Temporary files
 *.tmp
-# Python virtual environment
+
+# Python virtual environments
 .venv/
+venv/
 
 # Python cache files
 __pycache__/
@@ -25,3 +28,22 @@ __pycache__/
 
 # Pytest cache
 .pytest_cache/
+
+# Python build files
+*.egg-info/
+build/
+dist/
+
+# Database files
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+
+# Coverage reports
+.coverage
+htmlcov/
