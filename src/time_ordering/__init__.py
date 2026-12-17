@@ -1,5 +1,6 @@
+
 """Time and ordering components for ResiliTix."""
 
-from .clock import LamportClock
+from .clock import LamportClock, SkewedWallClock
 
-__all__ = ["LamportClock"]
+__all__ = ["LamportClock", "SkewedWallClock"]
