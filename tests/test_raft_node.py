@@ -151,3 +151,15 @@ def test_steps_down_when_higher_term_received():
     assert node.state == NodeState.FOLLOWER
     assert node.voted_for is None
     assert len(node.votes_received) == 0
+
+def test_ignores_vote_response_with_stale_term():
+    node = RaftNode(node_id="node1")
+    node.start_election()
+
+    # Response comes from an older term
+    node.receive_vote_response("node2", 0, True, 1)
+
+    # The old response must not count
+    assert len(node.votes_received) == 1
+    assert node.state == NodeState.CANDIDATE
+    assert node.current_term == 1
