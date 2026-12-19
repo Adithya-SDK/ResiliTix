@@ -1,5 +1,5 @@
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 
 from src.replication.storage import Storage
@@ -24,6 +24,8 @@ class RaftNode:
 
     # Storage adapter
     storage: Storage | None = None
+    # Votes received during the current election
+    votes_received: set[str] = field(default_factory=set)
 
     def __post_init__(self):
         if self.storage is not None:
@@ -94,3 +96,42 @@ class RaftNode:
         self.current_term = new_term
         self.state = NodeState.CANDIDATE
         self.voted_for = self.node_id
+
+        # Start counting votes with our own vote
+        self.votes_received = {self.node_id}
+    def receive_vote_response(
+        self,
+        voter_id: str,
+        response_term: int,
+        vote_granted: bool,
+        election_term: int
+    ):
+        # A higher term means another node is ahead of us
+        if response_term > self.current_term:
+            if self.storage is not None:
+                self.storage.save_term_vote(response_term, None)
+
+            self.current_term = response_term
+            self.voted_for = None
+            self.state = NodeState.FOLLOWER
+            self.votes_received.clear()
+            return
+
+        # Ignore responses from outdated elections
+        if election_term != self.current_term:
+            return
+
+        # Only candidates can collect election votes
+        if self.state != NodeState.CANDIDATE:
+            return
+
+        # Ignore rejected votes and outdated responses
+        if response_term < self.current_term or not vote_granted:
+            return
+
+        # Add the voter's ID to the set
+        self.votes_received.add(voter_id)
+
+        # Three votes are required in our five-node system
+        if len(self.votes_received) >= 3:
+            self.state = NodeState.LEADER

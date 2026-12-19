@@ -97,3 +97,57 @@ def test_node_cannot_vote_twice_after_restart(tmp_path):
 
     # It must reject a different candidate in the same term
     assert restarted_node.request_vote("node3", 1) is False
+
+
+def test_two_votes_do_not_elect_leader():
+    node = RaftNode(node_id="node1")
+    node.start_election()
+
+    node.receive_vote_response("node2", 1, True, 1)
+
+    assert len(node.votes_received) == 2
+    assert node.state == NodeState.CANDIDATE
+
+
+def test_three_votes_elect_leader():
+    node = RaftNode(node_id="node1")
+    node.start_election()
+
+    node.receive_vote_response("node2", 1, True, 1)
+    node.receive_vote_response("node3", 1, True, 1)
+
+    assert len(node.votes_received) == 3
+    assert node.state == NodeState.LEADER
+
+
+def test_duplicate_vote_counts_only_once():
+    node = RaftNode(node_id="node1")
+    node.start_election()
+
+    node.receive_vote_response("node2", 1, True, 1)
+    node.receive_vote_response("node2", 1, True, 1)
+
+    assert len(node.votes_received) == 2
+    assert node.state == NodeState.CANDIDATE
+
+
+def test_ignores_outdated_election_response():
+    node = RaftNode(node_id="node1")
+    node.start_election()
+
+    node.receive_vote_response("node2", 1, True, 0)
+
+    assert len(node.votes_received) == 1
+    assert node.state == NodeState.CANDIDATE
+
+
+def test_steps_down_when_higher_term_received():
+    node = RaftNode(node_id="node1")
+    node.start_election()
+
+    node.receive_vote_response("node2", 2, True, 1)
+
+    assert node.current_term == 2
+    assert node.state == NodeState.FOLLOWER
+    assert node.voted_for is None
+    assert len(node.votes_received) == 0
