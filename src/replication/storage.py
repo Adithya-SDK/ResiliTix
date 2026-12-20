@@ -2,6 +2,8 @@ import sqlite3
 import json
 from contextlib import closing
 
+from src.replication.state_machine import apply_request
+
 
 class Storage:
     def __init__(self, db_path):
@@ -119,3 +121,35 @@ class Storage:
                 "term": row[1],
                 "command": json.loads(row[2])
             }
+
+
+    def apply_next_booking(self):
+        with closing(sqlite3.connect(self.db_path)) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            committed, applied = conn.execute(
+                "SELECT commit_index, last_applied FROM metadata WHERE id = 1"
+            ).fetchone()
+
+            if not 0 <= applied <= committed:
+                raise RuntimeError("Invalid application progress")
+            if applied == committed:
+                return None
+
+            index = applied + 1
+            row = conn.execute(
+                "SELECT command FROM raft_log WHERE log_index = ?", (index,)
+            ).fetchone()
+            if row is None:
+                raise RuntimeError(f"Missing committed log entry {index}")
+
+            command = json.loads(row[0])
+            if command.get("operation") not in ("book", "cancel"):
+                raise ValueError("Expected a booking or cancellation")
+
+            result = apply_request(conn, command)
+            updated = conn.execute(
+                "UPDATE metadata SET last_applied = ? WHERE id = 1", (index,)
+            )
+            if updated.rowcount != 1:
+                raise RuntimeError("Failed to advance last_applied")
+            return result
