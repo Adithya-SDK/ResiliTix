@@ -124,6 +124,21 @@ class Storage:
 
 
     def apply_next_booking(self):
+        entry = self.apply_next_entry()
+        return None if entry is None else entry["result"]
+
+    def apply_committed(self):
+        target = self.load_metadata()["commit_index"]
+        results = []
+        while True:
+            entry = self.apply_next_entry(through=target)
+            if entry is None:
+                return results
+            results.append(entry)
+
+    def apply_next_entry(self, *, through=None):
+        if through is not None:
+            self._position(through)
         with closing(sqlite3.connect(self.db_path)) as conn, conn:
             conn.execute("BEGIN IMMEDIATE")
             committed, applied = conn.execute(
@@ -132,27 +147,40 @@ class Storage:
 
             if not 0 <= applied <= committed:
                 raise RuntimeError("Invalid application progress")
-            if applied == committed:
+            if applied == committed or (through is not None and applied >= through):
                 return None
 
             index = applied + 1
             row = conn.execute(
-                "SELECT command FROM raft_log WHERE log_index = ?", (index,)
+                "SELECT term, command FROM raft_log WHERE log_index = ?", (index,)
             ).fetchone()
             if row is None:
                 raise RuntimeError(f"Missing committed log entry {index}")
 
-            command = json.loads(row[0])
-            if command.get("operation") not in ("book", "cancel"):
-                raise ValueError("Expected a booking or cancellation")
+            term, encoded = row
+            command = json.loads(encoded)
+            if not isinstance(command, dict):
+                raise ValueError("Malformed log command")
+            operation = command.get("operation")
+            if operation in ("book", "cancel"):
+                result = apply_request(conn, command)
+            elif operation == "noop":
+                result = {"operation": operation, "index": index}
+            else:
+                raise ValueError(f"Unsupported committed operation: {operation!r}")
 
-            result = apply_request(conn, command)
             updated = conn.execute(
                 "UPDATE metadata SET last_applied = ? WHERE id = 1", (index,)
             )
             if updated.rowcount != 1:
                 raise RuntimeError("Failed to advance last_applied")
-            return result
+            return {
+                "index": index,
+                "term": term,
+                "operation": operation,
+                "request_id": command.get("request_id"),
+                "result": result,
+            }
 
     @staticmethod
     def _position(value, minimum=0):
