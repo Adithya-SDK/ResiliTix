@@ -51,3 +51,47 @@ def test_accepts_matching_log_prefix(tmp_path):
     )
 
     assert result is True
+
+
+def test_committed_noop_is_applied(tmp_path):
+    node = make_node(tmp_path)
+
+    entries = [
+        {
+            "index": 1,
+            "term": 2,
+            "command": {"operation": "noop"}
+        }
+    ]
+
+    result = node.append_entries(
+        "node1", 2, 0, 0, entries, 1
+    )
+
+    assert result is True
+
+    metadata = node.storage.load_metadata()
+    assert metadata["commit_index"] == 1
+    assert metadata["last_applied"] == 1
+
+
+def test_uncommitted_entry_is_not_applied(tmp_path):
+    node = make_node(tmp_path)
+
+    entries = [
+        {
+            "index": 1,
+            "term": 2,
+            "command": {"operation": "noop"}
+        }
+    ]
+
+    result = node.append_entries(
+        "node1", 2, 0, 0, entries, 0
+    )
+
+    assert result is True
+
+    metadata = node.storage.load_metadata()
+    assert metadata["commit_index"] == 0
+    assert metadata["last_applied"] == 0

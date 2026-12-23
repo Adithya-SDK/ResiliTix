@@ -216,4 +216,6 @@ class RaftNode:
         if new_commit > commit_index:
             self.storage.save_commit(new_commit)
 
+        self.storage.apply_committed()
+
         return True
