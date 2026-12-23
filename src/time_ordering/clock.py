@@ -5,15 +5,33 @@ from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from math import isfinite
 from threading import Lock
+from .persistence import ClockStateStore
+
 
 
 class LamportClock:
-    """Maintain a process-local Lamport logical clock."""
+    """Maintain a thread-safe, optionally durable logical clock."""
 
-    def __init__(self, initial_time: int = 0) -> None:
+    def __init__(
+        self,
+        initial_time: int = 0,
+        *,
+        store: ClockStateStore | None = None,
+    ) -> None:
         self._validate_time(initial_time)
-        self._time = initial_time
         self._lock = Lock()
+        self._store = store
+        self._failed = False
+        self._time = initial_time
+
+        if store is not None:
+            persisted_time = store.load()
+            self._validate_time(persisted_time)
+
+            if initial_time > persisted_time:
+                store.save(initial_time)
+
+            self._time = max(initial_time, persisted_time)
 
     @staticmethod
     def _validate_time(value: int) -> None:
@@ -22,25 +40,48 @@ class LamportClock:
         if value < 0:
             raise ValueError("Logical time cannot be negative")
 
+    def _ensure_available(self) -> None:
+        if self._failed:
+            raise RuntimeError(
+                "Clock persistence failed; reopen the clock"
+            )
+
+    def _advance(self, next_time: int) -> int:
+        """Persist the next value before exposing it."""
+        self._ensure_available()
+
+        if self._store is not None:
+            try:
+                self._store.save(next_time)
+            except Exception:
+                self._failed = True
+                raise
+
+        self._time = next_time
+        return self._time
+
     @property
     def logical_time(self) -> int:
         """Return the current logical time."""
         with self._lock:
+            self._ensure_available()
             return self._time
 
     def tick(self) -> int:
         """Increment logical time for a local or send event."""
         with self._lock:
-            self._time += 1
-            return self._time
+            return self._advance(self._time + 1)
 
     def receive(self, remote: int) -> int:
         """Update logical time after receiving a remote message."""
         self._validate_time(remote)
 
         with self._lock:
-            self._time = max(self._time, remote) + 1
-            return self._time
+            return self._advance(
+                max(self._time, remote) + 1
+            )
+
+
 
 
 class SkewedWallClock:
