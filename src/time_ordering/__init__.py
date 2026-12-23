@@ -4,10 +4,12 @@
 from .clock import LamportClock, SkewedWallClock
 from .events import EventRecord
 from .persistence import ClockStateStore
+from .sqlite_store import SQLiteClockStore
 
 __all__ = [
     "LamportClock",
     "SkewedWallClock",
     "EventRecord",
     "ClockStateStore",
+    "SQLiteClockStore",
 ]
