@@ -122,188 +122,28 @@ def test_concurrent_tick_and_receive():
 
 
 
-@pytest.mark.parametrize(
-    "invalid_time",
-    [True, False, 1.5, "10", None],
-)
-def test_invalid_initial_time_types(invalid_time):
-    with pytest.raises(TypeError):
-        LamportClock(initial_time=invalid_time)
 
 
-@pytest.mark.parametrize(
-    "invalid_time",
-    [True, False, 1.5, None],
-)
-def test_invalid_remote_types_preserve_clock(invalid_time):
-    clock = LamportClock(initial_time=7)
-
-    with pytest.raises(TypeError):
-        clock.receive(invalid_time)
-
-    assert clock.logical_time == 7
-    assert clock.tick() == 8
 
 
-def test_exact_lamport_values_across_three_nodes():
-    node_a = LamportClock()
-    node_b = LamportClock()
-    node_c = LamportClock()
-
-    assert node_a.tick() == 1
-
-    sent_ab = node_a.tick()
-    assert sent_ab == 2
-
-    assert node_b.receive(sent_ab) == 3
-
-    sent_bc = node_b.tick()
-    assert sent_bc == 4
-
-    assert node_c.receive(sent_bc) == 5
-
-    sent_ca = node_c.tick()
-    assert sent_ca == 6
-
-    assert node_a.receive(sent_ca) == 7
-
-    assert node_a.logical_time == 7
-    assert node_b.logical_time == 4
-    assert node_c.logical_time == 6
 
 
-def test_independent_node_clocks():
-    node_a = LamportClock()
-    node_b = LamportClock()
-
-    assert node_a.tick() == 1
-    assert node_b.logical_time == 0
-
-    assert node_b.tick() == 1
-    assert node_a.logical_time == 1
-
-    assert node_a.receive(10) == 11
-    assert node_b.logical_time == 1
 
 
-def test_concurrent_high_remote_timestamps():
-    clock = LamportClock()
-
-    with ThreadPoolExecutor(max_workers=8) as executor:
-        results = list(
-            executor.map(
-                lambda _: clock.receive(1000),
-                range(500),
-            )
-        )
-
-    assert clock.logical_time == 1500
-    assert len(set(results)) == 500
-    assert sorted(results) == list(range(1001, 1501))
 
 
-def test_exact_mixed_event_sequence():
-    clock = LamportClock(initial_time=5)
-
-    timestamps = [
-        clock.tick(),
-        clock.receive(20),
-        clock.receive(2),
-        clock.tick(),
-        clock.receive(23),
-    ]
 
 
-@pytest.mark.parametrize(
-    "invalid_time",
-    [True, False, 1.5, "10", None],
-)
-def test_invalid_initial_time_types(invalid_time):
-    with pytest.raises(TypeError):
-        LamportClock(initial_time=invalid_time)
 
 
-@pytest.mark.parametrize(
-    "invalid_time",
-    [True, False, 1.5, None],
-)
-def test_invalid_remote_types_preserve_clock(invalid_time):
-    clock = LamportClock(initial_time=7)
-
-    with pytest.raises(TypeError):
-        clock.receive(invalid_time)
-
-    assert clock.logical_time == 7
-    assert clock.tick() == 8
 
 
-def test_exact_lamport_values_across_three_nodes():
-    node_a = LamportClock()
-    node_b = LamportClock()
-    node_c = LamportClock()
-
-    assert node_a.tick() == 1
-
-    sent_ab = node_a.tick()
-    assert sent_ab == 2
-
-    assert node_b.receive(sent_ab) == 3
-
-    sent_bc = node_b.tick()
-    assert sent_bc == 4
-
-    assert node_c.receive(sent_bc) == 5
-
-    sent_ca = node_c.tick()
-    assert sent_ca == 6
-
-    assert node_a.receive(sent_ca) == 7
-
-    assert node_a.logical_time == 7
-    assert node_b.logical_time == 4
-    assert node_c.logical_time == 6
 
 
-def test_independent_node_clocks():
-    node_a = LamportClock()
-    node_b = LamportClock()
-
-    assert node_a.tick() == 1
-    assert node_b.logical_time == 0
-
-    assert node_b.tick() == 1
-    assert node_a.logical_time == 1
-
-    assert node_a.receive(10) == 11
-    assert node_b.logical_time == 1
 
 
-def test_concurrent_high_remote_timestamps():
-    clock = LamportClock()
-
-    with ThreadPoolExecutor(max_workers=8) as executor:
-        results = list(
-            executor.map(
-                lambda _: clock.receive(1000),
-                range(500),
-            )
-        )
-
-    assert clock.logical_time == 1500
-    assert len(set(results)) == 500
-    assert sorted(results) == list(range(1001, 1501))
 
 
-def test_exact_mixed_event_sequence():
-    clock = LamportClock(initial_time=5)
-
-    timestamps = [
-        clock.tick(),
-        clock.receive(20),
-        clock.receive(2),
-        clock.tick(),
-        clock.receive(23),
-    ]
 
 
 @pytest.mark.parametrize(
