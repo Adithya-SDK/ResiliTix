@@ -163,3 +163,32 @@ def test_ignores_vote_response_with_stale_term():
     assert len(node.votes_received) == 1
     assert node.state == NodeState.CANDIDATE
     assert node.current_term == 1
+
+def test_old_term_entry_cannot_advance_commit_index(tmp_path):
+    storage = Storage(tmp_path / "raft.db")
+    storage.save_term_vote(2, "node1")
+
+    storage.append_entries([
+        {
+            "index": 1,
+            "term": 1,
+            "command": {"operation": "noop"}
+        }
+    ])
+
+    node = RaftNode(node_id="node1", storage=storage)
+    node.state = NodeState.LEADER
+    node.match_index = {
+        "node1": 1,
+        "node2": 0,
+        "node3": 0,
+        "node4": 0,
+        "node5": 0
+    }
+
+    node.acknowledge_replication("node2", 2, 1)
+    node.acknowledge_replication("node3", 2, 1)
+
+    metadata = storage.load_metadata()
+
+    assert metadata["commit_index"] == 0
