@@ -1,8 +1,16 @@
 
 from dataclasses import dataclass, field
 from enum import Enum
+from threading import RLock
+from functools import wraps
 
 from src.replication.storage import Storage
+def synchronized(method):
+    @wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with self.state_lock:
+            return method(self, *args, **kwargs)
+    return wrapper
 
 
 class NodeState(str, Enum):
@@ -26,6 +34,13 @@ class RaftNode:
     storage: Storage | None = None
     # Votes received during the current election
     votes_received: set[str] = field(default_factory=set)
+    # Protect shared Raft state
+    state_lock: RLock = field(
+        default_factory=RLock,
+        init=False,
+        repr=False,
+        compare=False
+    )
 
     def __post_init__(self):
         if self.storage is not None:
@@ -37,7 +52,7 @@ class RaftNode:
             self.last_log_index, self.last_log_term = (
                 self.storage.last_log()
             )
-
+    @synchronized
     def request_vote(
         self,
         candidate_id: str,
@@ -85,7 +100,7 @@ class RaftNode:
             return True
 
         return False
-
+    @synchronized
     def start_election(self):
         new_term = self.current_term + 1
 
@@ -99,6 +114,7 @@ class RaftNode:
 
         # Start counting votes with our own vote
         self.votes_received = {self.node_id}
+    @synchronized
     def receive_vote_response(
         self,
         voter_id: str,
@@ -135,3 +151,69 @@ class RaftNode:
         # Three votes are required in our five-node system
         if len(self.votes_received) >= 3:
             self.state = NodeState.LEADER
+
+    @synchronized
+    def append_entries(
+        self,
+        leader_id,
+        leader_term,
+        prev_log_index,
+        prev_log_term,
+        entries,
+        leader_commit
+    ):
+        # Validate the leader information
+        if not isinstance(leader_id, str) or not leader_id.strip():
+            return False
+
+        if leader_id == self.node_id:
+            return False
+
+        # Validate numeric fields (bool is not accepted as an integer)
+        values = (leader_term, prev_log_index, prev_log_term, leader_commit)
+        if any(type(value) is not int or value < 0 for value in values):
+            return False
+
+        if not isinstance(entries, (list, tuple)):
+            return False
+
+        if self.storage is None:
+            return False
+
+        # Reject an outdated leader
+        if leader_term < self.current_term:
+            return False
+
+        # Adopt a newer term and persist it before appending
+        if leader_term > self.current_term:
+            self.storage.save_term_vote(leader_term, None)
+            self.current_term = leader_term
+            self.voted_for = None
+
+        # A valid leader message makes this node a follower
+        self.state = NodeState.FOLLOWER
+        self.votes_received.clear()
+
+        try:
+            # Check the previous log entry and append safely.
+            # Both prefix values are always supplied, even for heartbeats.
+            matched = self.storage.append_entries(
+                list(entries),
+                prev_log_index=prev_log_index,
+                prev_log_term=prev_log_term
+            )
+        except (ValueError, TypeError):
+            return False
+
+        # Refresh the cached last-log information
+        self.last_log_index, self.last_log_term = self.storage.last_log()
+
+        # Advance commitment only through the confirmed prefix
+        metadata = self.storage.load_metadata()
+        commit_index = metadata["commit_index"]
+        new_commit = min(leader_commit, matched)
+
+        if new_commit > commit_index:
+            self.storage.save_commit(new_commit)
+
+        return True
