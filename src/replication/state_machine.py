@@ -1,6 +1,7 @@
 import hashlib
 import json
 
+
 def book_seat(conn, event_id, seat_id, customer_id, booking_id):
     if not all((event_id, seat_id, customer_id, booking_id)):
         return False
@@ -25,6 +26,7 @@ def book_seat(conn, event_id, seat_id, customer_id, booking_id):
 
     return cursor.rowcount == 1
 
+
 def cancel_booking(conn, event_id, seat_id, customer_id, booking_id):
     if not all((event_id, seat_id, customer_id, booking_id)):
         return False
@@ -45,12 +47,14 @@ def cancel_booking(conn, event_id, seat_id, customer_id, booking_id):
 
     return cursor.rowcount == 1
 
-def apply_request(conn, command):
-    if not conn.in_transaction:
-        raise RuntimeError("Start a write transaction before applying a request")
 
-    fields = ("event_id", "seat_id", "customer_id", "booking_id")
-    if set(command) != {"request_id", "operation", *fields}:
+BOOKING_FIELDS = ("event_id", "seat_id", "customer_id", "booking_id")
+
+
+def validate_command(command):
+    if not isinstance(command, dict):
+        raise ValueError("Expected a booking command")
+    if set(command) != {"request_id", "operation", *BOOKING_FIELDS}:
         raise ValueError("Expected the six booking command fields")
     if any(not isinstance(v, str) or not v.strip() for v in command.values()):
         raise ValueError("Command fields must be non-empty strings")
@@ -59,11 +63,16 @@ def apply_request(conn, command):
     if operation not in ("book", "cancel"):
         raise ValueError("Only book and cancel are supported")
 
-    request_id = command["request_id"]
+
+def _fingerprint(command):
     payload = {k: v for k, v in command.items() if k != "request_id"}
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"))
-    fingerprint = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
+
+def lookup_result(conn, command):
+    request_id = command["request_id"]
+    fingerprint = _fingerprint(command)
     stored = conn.execute(
         "SELECT fingerprint, result FROM requests WHERE request_id = ?",
         (request_id,)
@@ -74,8 +83,23 @@ def apply_request(conn, command):
             return {"ok": False, "error": "request_id_conflict"}
         return json.loads(stored[1])
 
+    return None
+
+
+def apply_request(conn, command):
+    if not conn.in_transaction:
+        raise RuntimeError("Start a write transaction before applying a request")
+
+    validate_command(command)
+    previous = lookup_result(conn, command)
+    if previous is not None:
+        return previous
+
+    request_id = command["request_id"]
+    fingerprint = _fingerprint(command)
+    operation = command["operation"]
     action = book_seat if operation == "book" else cancel_booking
-    success = action(conn, **{key: command[key] for key in fields})
+    success = action(conn, **{key: command[key] for key in BOOKING_FIELDS})
     result = {"ok": bool(success), "booking_id": command["booking_id"]}
 
     conn.execute(
