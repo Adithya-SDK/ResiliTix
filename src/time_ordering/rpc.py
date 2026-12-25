@@ -1,10 +1,11 @@
 
-"""Logical clock propagation for peer RPC messages."""
+"""Logical clock propagation and event tracing for peer RPC messages."""
 
 from collections.abc import Callable
 from uuid import uuid4
 
 from .clock import LamportClock
+from .recorder import EventRecorder
 
 
 class RpcClock:
@@ -12,8 +13,39 @@ class RpcClock:
 
     MAX_REMOTE_TIME = 2**63 - 2
 
-    def __init__(self, clock: LamportClock) -> None:
+    def __init__(
+        self,
+        clock: LamportClock,
+        recorder: EventRecorder | None = None,
+    ) -> None:
+        if recorder is not None and recorder.clock is not clock:
+            raise ValueError(
+                "RPC adapter and recorder must share the same clock"
+            )
+
         self.clock = clock
+        self.recorder = recorder
+
+    def _advance(
+        self,
+        event_type: str,
+        correlation_id: str,
+        remote_time: int | None = None,
+    ) -> int:
+        """Advance logical time and optionally record the event."""
+
+        if self.recorder is not None:
+            event = self.recorder.record(
+                event_type,
+                correlation_id,
+                remote_time=remote_time,
+            )
+            return event.logical_time
+
+        if remote_time is None:
+            return self.clock.tick()
+
+        return self.clock.receive(remote_time)
 
     @staticmethod
     def _validate_correlation_id(value: str) -> None:
@@ -60,19 +92,26 @@ class RpcClock:
 
         self._validate_correlation_id(correlation_id)
 
+        logical_time = self._advance(
+            "rpc_request_sent",
+            correlation_id,
+        )
+
         return {
             **payload,
-            "logical_time": self.clock.tick(),
+            "logical_time": logical_time,
             "correlation_id": correlation_id,
         }
 
     def receive_request(self, request: dict) -> int:
-        """Update the clock after receiving a valid request."""
+        """Receive a valid request and record its arrival."""
 
         self._validate_metadata(request)
 
-        return self.clock.receive(
-            request["logical_time"]
+        return self._advance(
+            "rpc_request_received",
+            request["correlation_id"],
+            request["logical_time"],
         )
 
     def stamp_response(
@@ -87,10 +126,17 @@ class RpcClock:
 
         self._validate_metadata(request)
 
+        correlation_id = request["correlation_id"]
+
+        logical_time = self._advance(
+            "rpc_response_sent",
+            correlation_id,
+        )
+
         return {
             **payload,
-            "logical_time": self.clock.tick(),
-            "correlation_id": request["correlation_id"],
+            "logical_time": logical_time,
+            "correlation_id": correlation_id,
         }
 
     def receive_response(
@@ -109,8 +155,10 @@ class RpcClock:
         ):
             raise ValueError("RPC correlation ID mismatch")
 
-        return self.clock.receive(
-            response["logical_time"]
+        return self._advance(
+            "rpc_response_received",
+            response["correlation_id"],
+            response["logical_time"],
         )
 
     def send(
