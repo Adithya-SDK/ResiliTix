@@ -106,3 +106,103 @@ class ConsensusTracer:
             )
 
             return result
+
+    def _commit_index(self):
+        if self.node.storage is None:
+            return None
+
+        return self.node.storage.load_metadata()["commit_index"]
+
+    def _record_commit_change(self, previous, correlation_id):
+        current = self._commit_index()
+
+        if (
+            previous is not None
+            and current is not None
+            and current > previous
+        ):
+            self.recorder.record(
+                "commit_advanced",
+                correlation_id,
+            )
+
+    def append_entries(
+        self,
+        leader_id,
+        leader_term,
+        prev_log_index,
+        prev_log_term,
+        entries,
+        leader_commit,
+        *,
+        correlation_id=None,
+    ):
+        with self._state_guard():
+            previous_role = self.node.state
+            previous_commit = self._commit_index()
+
+            self.recorder.record(
+                "append_received",
+                correlation_id,
+            )
+
+            accepted = self.node.append_entries(
+                leader_id,
+                leader_term,
+                prev_log_index,
+                prev_log_term,
+                entries,
+                leader_commit,
+            )
+
+            self.recorder.record(
+                "append_accepted" if accepted else "append_rejected",
+                correlation_id,
+            )
+
+            self._record_role_change(
+                previous_role,
+                correlation_id,
+            )
+
+            self._record_commit_change(
+                previous_commit,
+                correlation_id,
+            )
+
+            return accepted
+
+    def acknowledge_replication(
+        self,
+        follower_id,
+        response_term,
+        replicated_index,
+        *,
+        correlation_id=None,
+    ):
+        with self._state_guard():
+            previous_role = self.node.state
+            previous_commit = self._commit_index()
+
+            result = self.node.acknowledge_replication(
+                follower_id,
+                response_term,
+                replicated_index,
+            )
+
+            self.recorder.record(
+                "replication_response_processed",
+                correlation_id,
+            )
+
+            self._record_role_change(
+                previous_role,
+                correlation_id,
+            )
+
+            self._record_commit_change(
+                previous_commit,
+                correlation_id,
+            )
+
+            return result
