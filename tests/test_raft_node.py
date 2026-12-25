@@ -192,3 +192,46 @@ def test_old_term_entry_cannot_advance_commit_index(tmp_path):
     metadata = storage.load_metadata()
 
     assert metadata["commit_index"] == 0
+
+def test_leader_appends_current_term_noop_after_election(tmp_path):
+    storage = Storage(tmp_path / "noop_test.db")
+    node = RaftNode(node_id="node1", storage=storage)
+
+    node.start_election()
+
+    node.receive_vote_response("node2", 1, True, 1)
+    node.receive_vote_response("node3", 1, True, 1)
+
+    assert node.state == NodeState.LEADER
+    assert node.last_log_index == 1
+    assert node.last_log_term == 1
+
+    entry = storage.get_entry(1)
+
+    assert entry["term"] == 1
+    assert entry["command"]["operation"] == "noop"
+
+def test_noop_commits_only_after_majority_replication(tmp_path):
+    storage = Storage(tmp_path / "noop_commit_test.db")
+    node = RaftNode(node_id="node1", storage=storage)
+
+    node.start_election()
+
+    node.receive_vote_response("node2", 1, True, 1)
+    node.receive_vote_response("node3", 1, True, 1)
+
+    # Leader alone has only one copy
+    metadata = storage.load_metadata()
+    assert metadata["commit_index"] == 0
+
+    # Two copies: leader + node2
+    result = node.acknowledge_replication("node2", 1, 1)
+
+    assert result is False
+    assert storage.load_metadata()["commit_index"] == 0
+
+    # Three copies: leader + node2 + node3
+    result = node.acknowledge_replication("node3", 1, 1)
+
+    assert result is True
+    assert storage.load_metadata()["commit_index"] == 1

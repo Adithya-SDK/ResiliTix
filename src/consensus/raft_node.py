@@ -69,6 +69,11 @@ class RaftNode:
         candidate_last_log_term: int = 0
     ) -> bool:
 
+        if candidate_id not in {
+            "node1", "node2", "node3", "node4", "node5"
+        }:
+            return False
+
         if candidate_term < self.current_term:
             return False
 
@@ -148,6 +153,16 @@ class RaftNode:
         if response_term < self.current_term or not vote_granted:
             return
 
+        # Only accept votes from the five known nodes
+        if voter_id not in {
+            "node1", "node2", "node3", "node4", "node5"
+        }:
+            return
+
+        if voter_id == self.node_id:
+            return
+
+        # A set prevents counting the same vote more than once
         self.votes_received.add(voter_id)
 
         # Three votes are required in our five-node system
@@ -162,6 +177,29 @@ class RaftNode:
                 "node5": 0
             }
 
+            # Append a no-op entry using the current term
+            if self.storage is not None:
+                new_index = self.last_log_index + 1
+
+                noop_entry = {
+                    "index": new_index,
+                    "term": self.current_term,
+                    "command": {"operation": "noop"}
+                }
+
+                try:
+                    self.storage.append_entries([noop_entry])
+                except (ValueError, TypeError):
+                    self.state = NodeState.FOLLOWER
+                    self.match_index.clear()
+                    raise
+
+                # Refresh cached log information
+                self.last_log_index, self.last_log_term = (
+                    self.storage.last_log()
+                )
+
+            # The leader counts its own copy as replicated
             self.match_index[self.node_id] = self.last_log_index
 
     @synchronized
