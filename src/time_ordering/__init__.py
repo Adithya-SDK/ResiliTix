@@ -8,8 +8,10 @@ from .sqlite_store import SQLiteClockStore
 from .rpc import RpcClock
 from .event_sink import EventSink, InMemoryEventSink
 from .recorder import EventRecorder
+from .booking_trace import BookingTracer
 
 __all__ = [
+    "BookingTracer",
     "LamportClock",
     "SkewedWallClock",
     "EventRecord",
