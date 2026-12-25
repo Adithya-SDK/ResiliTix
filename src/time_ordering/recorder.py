@@ -1,6 +1,4 @@
 
-"""Record local and distributed consensus events."""
-
 import time
 
 from collections.abc import Callable
@@ -42,8 +40,11 @@ class EventRecorder:
         correlation_id: str | None = None,
         *,
         remote_time: int | None = None,
+        request_id: str | None = None,
+        log_index: int | None = None,
+        term: int | None = None,
     ) -> EventRecord:
-        """Record a local, send or receive event."""
+        """Record a local event or a received remote event."""
 
         if not isinstance(event_type, str) or not event_type.strip():
             raise ValueError("Invalid event type")
@@ -55,8 +56,22 @@ class EventRecorder:
             ):
                 raise ValueError("Invalid correlation ID")
 
-        with self._lock:
+        if request_id is not None:
+            if (
+                not isinstance(request_id, str)
+                or not request_id.strip()
+            ):
+                raise ValueError("Invalid request ID")
 
+        if log_index is not None:
+            if type(log_index) is not int or log_index < 1:
+                raise ValueError("Invalid log index")
+
+        if term is not None:
+            if type(term) is not int or term < 0:
+                raise ValueError("Invalid Raft term")
+
+        with self._lock:
             if remote_time is None:
                 logical_time = self.clock.tick()
             else:
@@ -75,6 +90,9 @@ class EventRecorder:
                     self._monotonic() - self._started_at
                 ),
                 correlation_id=correlation_id,
+                request_id=request_id,
+                log_index=log_index,
+                term=term,
             )
 
             self.sink.emit(event)

@@ -19,6 +19,9 @@ class EventRecord:
     skew_offset_seconds: float
     monotonic_elapsed_seconds: float
     correlation_id: str | None = None
+    request_id: str | None = None
+    log_index: int | None = None
+    term: int | None = None
 
     def __post_init__(self) -> None:
         for name in ("event_type", "node_id"):
@@ -72,6 +75,20 @@ class EventRecord:
             "wall_time",
             self.wall_time.astimezone(timezone.utc),
         )
+        if self.request_id is not None:
+            if (
+                not isinstance(self.request_id, str)
+                or not self.request_id.strip()
+            ):
+                raise ValueError("Invalid request ID")
+
+        if self.log_index is not None:
+            if type(self.log_index) is not int or self.log_index < 1:
+                raise ValueError("Invalid log index")
+
+        if self.term is not None:
+            if type(self.term) is not int or self.term < 0:
+                raise ValueError("Invalid Raft term")
 
     def to_dict(self) -> dict:
         """Convert the event into a serializable dictionary."""

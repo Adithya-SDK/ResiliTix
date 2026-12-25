@@ -177,4 +177,11 @@ def test_record_contains_only_expected_metadata():
         "skew_offset_seconds",
         "monotonic_elapsed_seconds",
         "correlation_id",
+        "request_id",
+        "log_index",
+        "term",
     }
+
+    assert record["request_id"] is None
+    assert record["log_index"] is None
+    assert record["term"] is None
