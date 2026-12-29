@@ -1,8 +1,9 @@
 
 from dataclasses import dataclass, field
 from enum import Enum
-from threading import RLock
+from threading import RLock, Condition
 from functools import wraps
+import time
 
 from src.replication.storage import Storage
 
@@ -48,6 +49,12 @@ class RaftNode:
         repr=False,
         compare=False
     )
+    commit_condition: Condition = field(
+        default_factory=Condition,
+        init=False,
+        repr=False,
+        compare=False
+    )
 
     def __post_init__(self):
         if self.storage is not None:
@@ -59,6 +66,82 @@ class RaftNode:
             self.last_log_index, self.last_log_term = (
                 self.storage.last_log()
             )
+    @synchronized
+    def submit_command(self, command):
+        if self.state != NodeState.LEADER:
+            return None
+
+        if self.storage is None:
+            return None
+
+        if not isinstance(command, dict):
+            return None
+
+        if not command or command.get("operation") == "noop":
+            return None
+
+        new_index = self.last_log_index + 1
+        new_term = self.current_term
+
+        entry = {
+            "index": new_index,
+            "term": new_term,
+            "command": command
+        }
+
+        self.storage.append_entries([entry])
+
+        self.last_log_index, self.last_log_term = (
+            self.storage.last_log()
+        )
+
+        self.match_index[self.node_id] = self.last_log_index
+
+        return {
+            "index": new_index,
+            "term": new_term
+        }
+
+    def wait_for_commit(self, index, term, timeout=5.0):
+        if type(index) is not int or index < 1:
+            return False
+
+        if type(term) is not int or term < 0:
+            return False
+
+        if timeout is None or timeout < 0:
+            return False
+
+        deadline = time.monotonic() + timeout
+
+        while True:
+            with self.state_lock:
+                if self.current_term != term:
+                    return False
+
+                if self.state != NodeState.LEADER:
+                    return False
+
+                if self.storage is None:
+                    return False
+
+                metadata = self.storage.load_metadata()
+
+                if (
+                    metadata["commit_index"] >= index
+                    and metadata["last_applied"] >= index
+                ):
+                    return True
+
+            remaining = deadline - time.monotonic()
+
+            if remaining <= 0:
+                return False
+
+            with self.commit_condition:
+                self.commit_condition.wait(
+                    timeout=min(remaining, 0.1)
+                )
 
     @synchronized
     def request_vote(
