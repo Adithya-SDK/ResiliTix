@@ -1,0 +1,7 @@
+{
+  "node1": "http://node1:9000",
+  "node2": "http://node2:9000",
+  "node3": "http://node3:9000",
+  "node4": "http://node4:9000",
+  "node5": "http://node5:9000"
+}

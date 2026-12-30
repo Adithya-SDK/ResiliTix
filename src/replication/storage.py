@@ -164,6 +164,12 @@ class Storage:
             operation = command.get("operation")
             if operation in ("book", "cancel"):
                 result = apply_request(conn, command)
+            elif operation == "read":
+                request = command.get("request_id")
+                if (set(command) != {"operation", "request_id"}
+                        or not isinstance(request, str) or not request.strip()):
+                    raise ValueError("Invalid read barrier")
+                result = {"operation": operation, "index": index}
             elif operation == "noop":
                 result = {"operation": operation, "index": index}
             else:

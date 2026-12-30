@@ -1,0 +1,7 @@
+*
+!pyproject.toml
+!src/
+!src/**/
+!src/**/*.py
+**/__pycache__/
+**/*.db*

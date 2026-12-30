@@ -44,9 +44,16 @@ class TestCommittedApplication(unittest.TestCase):
         self.assertEqual(self.state(), (None, 0, 1))
         self.assertEqual(Storage(self.path).apply_committed(), [])
 
-    def test_unsupported_read_cannot_be_skipped(self):
+    def test_read_marker_survives_restart(self):
+        self.append(self.book, self.read, self.cancel, committed=2)
+        self.assertEqual(self.db.apply_committed()[1]["operation"], "read")
+        self.assertEqual(self.state(), ("B1", 1, 2))
+        self.assertEqual(Storage(self.path).apply_committed(), [])
+
+    def test_invalid_read_cannot_be_skipped(self):
+        self.read.pop("request_id")
         self.append(self.book, self.read, self.cancel, committed=3)
-        with self.assertRaisesRegex(ValueError, "Unsupported committed operation"):
+        with self.assertRaisesRegex(ValueError, "Invalid read barrier"):
             self.db.apply_committed()
         self.assertEqual(self.state(), ("B1", 1, 1))
 

@@ -1,0 +1,75 @@
+x-node: &node
+  build:
+    context: .
+    dockerfile: config/Dockerfile
+  networks: [cluster]
+  healthcheck:
+    test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/status', timeout=2)"]
+    interval: 10s
+    timeout: 4s
+    retries: 5
+services:
+  node1:
+    <<: *node
+    environment:
+      NODE_ID: node1
+      DATA_DIR: /data
+      DEMO_SEATS: "1"
+      PEER_CONFIG: /config/peers.json
+    volumes:
+      - node1_data:/data
+      - ./config/peers.json:/config/peers.json:ro
+    ports: ["127.0.0.1:8001:8000"]
+  node2:
+    <<: *node
+    environment:
+      NODE_ID: node2
+      DATA_DIR: /data
+      DEMO_SEATS: "1"
+      PEER_CONFIG: /config/peers.json
+    volumes:
+      - node2_data:/data
+      - ./config/peers.json:/config/peers.json:ro
+    ports: ["127.0.0.1:8002:8000"]
+  node3:
+    <<: *node
+    environment:
+      NODE_ID: node3
+      DATA_DIR: /data
+      DEMO_SEATS: "1"
+      PEER_CONFIG: /config/peers.json
+    volumes:
+      - node3_data:/data
+      - ./config/peers.json:/config/peers.json:ro
+    ports: ["127.0.0.1:8003:8000"]
+  node4:
+    <<: *node
+    environment:
+      NODE_ID: node4
+      DATA_DIR: /data
+      DEMO_SEATS: "1"
+      PEER_CONFIG: /config/peers.json
+    volumes:
+      - node4_data:/data
+      - ./config/peers.json:/config/peers.json:ro
+    ports: ["127.0.0.1:8004:8000"]
+  node5:
+    <<: *node
+    environment:
+      NODE_ID: node5
+      DATA_DIR: /data
+      DEMO_SEATS: "1"
+      PEER_CONFIG: /config/peers.json
+    volumes:
+      - node5_data:/data
+      - ./config/peers.json:/config/peers.json:ro
+    ports: ["127.0.0.1:8005:8000"]
+networks:
+  cluster:
+    driver: bridge
+volumes:
+  node1_data: {}
+  node2_data: {}
+  node3_data: {}
+  node4_data: {}
+  node5_data: {}
