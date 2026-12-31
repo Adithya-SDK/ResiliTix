@@ -47,3 +47,45 @@ def test_drop_and_long_delay():
 def test_server_error_is_not_success():
     _, transport, _ = make(lambda request: httpx.Response(500))
     assert not transport.send("node3", "/x", {}).ok
+
+def test_five_node_partition_and_healing():
+    rules = FaultRules()
+
+    group_a = ["node1", "node2", "node3"]
+    group_b = ["node4", "node5"]
+    nodes = group_a + group_b
+
+    rules.partition(group_a, group_b)
+
+    blocked_count = 0
+    allowed_count = 0
+
+    for src in nodes:
+        for dst in nodes:
+            if src == dst:
+                continue
+
+            blocked, _, _ = rules.lookup(src, dst)
+
+            expected_blocked = (
+                (src in group_a and dst in group_b)
+                or
+                (src in group_b and dst in group_a)
+            )
+
+            assert blocked == expected_blocked
+
+            if blocked:
+                blocked_count += 1
+            else:
+                allowed_count += 1
+
+    assert blocked_count == 12
+    assert allowed_count == 8
+
+    rules.heal()
+
+    for src in nodes:
+        for dst in nodes:
+            if src != dst:
+                assert rules.lookup(src, dst) == (False, 0.0, 0.0)

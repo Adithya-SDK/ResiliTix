@@ -32,10 +32,11 @@ class FaultRules:
             self._blocked.add((src, dst))
 
     def partition(self, group_a, group_b):
-        for a in group_a:
-            for b in group_b:
-                self.block(a, b)
-                self.block(b, a)
+        with self._lock:
+            for a in group_a:
+                for b in group_b:
+                    self._blocked.add((a, b))
+                    self._blocked.add((b, a))
 
     def drop(self, src, dst, probability):
         if not 0 <= probability <= 1:
