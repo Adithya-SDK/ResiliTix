@@ -1,5 +1,6 @@
 """Outbound peer RPC with injectable block, drop and delay rules."""
 
+import math
 import random
 import threading
 import time
@@ -45,8 +46,9 @@ class FaultRules:
             self._drop[src, dst] = probability
 
     def delay(self, src, dst, seconds):
-        if seconds < 0:
-            raise ValueError("delay cannot be negative")
+        if not math.isfinite(seconds) or seconds < 0:
+            raise ValueError("delay must be finite and non-negative")
+
         with self._lock:
             self._delay[src, dst] = seconds
 

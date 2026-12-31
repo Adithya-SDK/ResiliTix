@@ -34,14 +34,27 @@ def test_block_is_directed():
     assert transport.send("node3", "/internal/vote", {}).ok
 
 
-def test_drop_and_long_delay():
+@pytest.mark.parametrize("path", [
+    "/internal/vote",
+    "/internal/append",
+])
+def test_drop_and_long_delay(path):
     rules, transport, sent = make()
+
     rules.drop("node1", "node3", 1.0)
-    assert transport.send("node3", "/x", {}).status == "dropped"
-    rules.heal()
-    rules.delay("node1", "node3", 5)
-    assert transport.send("node3", "/x", {}).status == "timeout"
+    assert transport.send("node3", path, {}).status == "dropped"
     assert sent == []
+
+    rules.heal()
+
+    rules.delay("node1", "node3", 5)
+    assert transport.send("node3", path, {}).status == "timeout"
+    assert sent == []
+
+    rules.heal()
+
+    assert transport.send("node3", path, {}).ok
+    assert sent == [path]
 
 
 def test_server_error_is_not_success():
@@ -89,3 +102,26 @@ def test_five_node_partition_and_healing():
         for dst in nodes:
             if src != dst:
                 assert rules.lookup(src, dst) == (False, 0.0, 0.0)
+
+@pytest.mark.parametrize("seconds", [
+    -1,
+    float("inf"),
+    float("-inf"),
+    float("nan"),
+])
+def test_invalid_delay_is_rejected(seconds):
+    rules = FaultRules()
+
+    with pytest.raises(ValueError):
+        rules.delay("node1", "node3", seconds)
+
+    assert rules.lookup("node1", "node3") == (False, 0.0, 0.0)
+
+
+@pytest.mark.parametrize("seconds", [0, 0.1, 1.0])
+def test_valid_delay_is_accepted(seconds):
+    rules = FaultRules()
+
+    rules.delay("node1", "node3", seconds)
+
+    assert rules.lookup("node1", "node3") == (False, 0.0, seconds)
