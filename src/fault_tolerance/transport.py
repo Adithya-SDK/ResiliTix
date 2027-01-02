@@ -58,6 +58,24 @@ class FaultRules:
             self._drop.clear()
             self._delay.clear()
 
+    def snapshot(self):
+        """Return a JSON-compatible snapshot of active fault rules."""
+        with self._lock:
+            return {
+                "blocked": [
+                    {"src": src, "dst": dst}
+                    for src, dst in sorted(self._blocked)
+                ],
+                "drop": [
+                    {"src": src, "dst": dst, "probability": value}
+                    for (src, dst), value in sorted(self._drop.items())
+                ],
+                "delay": [
+                    {"src": src, "dst": dst, "seconds": value}
+                    for (src, dst), value in sorted(self._delay.items())
+                ],
+            }
+
     def lookup(self, src, dst):
         with self._lock:
             key = (src, dst)
