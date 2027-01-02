@@ -14,6 +14,8 @@ class RuntimeLifecycle:
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
         self._thread = None
+        self._stopping = 0
+        self._last_error = None
 
     @property
     def running(self):
@@ -23,10 +25,28 @@ class RuntimeLifecycle:
                 and self._thread.is_alive()
             )
 
+    @property
+    def last_error(self):
+        with self._lock:
+            return self._last_error
+
+    def _run(self):
+        try:
+            self.runtime.run(self._stop_event, self.tick)
+        except Exception as exc:
+            with self._lock:
+                self._last_error = (
+                    f"{type(exc).__name__}: {exc}"
+                )
+            self._stop_event.set()
+
     def start(self):
         """Start one scheduler thread."""
 
         with self._lock:
+            if self._stopping:
+                return False
+
             if (
                 self._thread is not None
                 and self._thread.is_alive()
@@ -34,10 +54,10 @@ class RuntimeLifecycle:
                 return False
 
             self._stop_event.clear()
+            self._last_error = None
 
             self._thread = threading.Thread(
-                target=self.runtime.run,
-                args=(self._stop_event, self.tick),
+                target=self._run,
                 name="fault-runtime",
                 daemon=True,
             )
@@ -46,7 +66,7 @@ class RuntimeLifecycle:
             return True
 
     def stop(self, timeout=2.0):
-        """Request shutdown and wait for the scheduler."""
+        """Request shutdown and wait without holding the lock."""
 
         if not math.isfinite(timeout) or timeout < 0:
             raise ValueError(
@@ -54,14 +74,29 @@ class RuntimeLifecycle:
             )
 
         with self._lock:
-            if self._thread is None:
+            thread = self._thread
+
+            if thread is None:
                 return True
 
             self._stop_event.set()
-            self._thread.join(timeout)
 
-            if self._thread.is_alive():
+            if thread is threading.current_thread():
                 return False
 
-            self._thread = None
-            return True
+            self._stopping += 1
+
+        try:
+            thread.join(timeout)
+
+            with self._lock:
+                if thread.is_alive():
+                    return False
+
+                if self._thread is thread:
+                    self._thread = None
+
+                return True
+        finally:
+            with self._lock:
+                self._stopping -= 1

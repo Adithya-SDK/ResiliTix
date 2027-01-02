@@ -44,6 +44,7 @@ def test_initial_diagnostics(subsystem):
             "delay": [],
         },
         "runtime_running": False,
+        "runtime_error": None,
     }
 
 

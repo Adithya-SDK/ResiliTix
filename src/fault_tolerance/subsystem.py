@@ -90,6 +90,7 @@ class FaultSubsystem:
         return {
             "fault_state": self.rules.snapshot(),
             "runtime_running": self.lifecycle.running,
+            "runtime_error": self.lifecycle.last_error,
         }
 
     @asynccontextmanager
