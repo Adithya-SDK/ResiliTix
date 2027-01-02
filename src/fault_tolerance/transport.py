@@ -1,5 +1,6 @@
 """Outbound peer RPC with injectable block, drop and delay rules."""
 
+import math
 import random
 import threading
 import time
@@ -32,10 +33,11 @@ class FaultRules:
             self._blocked.add((src, dst))
 
     def partition(self, group_a, group_b):
-        for a in group_a:
-            for b in group_b:
-                self.block(a, b)
-                self.block(b, a)
+        with self._lock:
+            for a in group_a:
+                for b in group_b:
+                    self._blocked.add((a, b))
+                    self._blocked.add((b, a))
 
     def drop(self, src, dst, probability):
         if not 0 <= probability <= 1:
@@ -44,8 +46,9 @@ class FaultRules:
             self._drop[src, dst] = probability
 
     def delay(self, src, dst, seconds):
-        if seconds < 0:
-            raise ValueError("delay cannot be negative")
+        if not math.isfinite(seconds) or seconds < 0:
+            raise ValueError("delay must be finite and non-negative")
+
         with self._lock:
             self._delay[src, dst] = seconds
 
@@ -54,6 +57,24 @@ class FaultRules:
             self._blocked.clear()
             self._drop.clear()
             self._delay.clear()
+
+    def snapshot(self):
+        """Return a JSON-compatible snapshot of active fault rules."""
+        with self._lock:
+            return {
+                "blocked": [
+                    {"src": src, "dst": dst}
+                    for src, dst in sorted(self._blocked)
+                ],
+                "drop": [
+                    {"src": src, "dst": dst, "probability": value}
+                    for (src, dst), value in sorted(self._drop.items())
+                ],
+                "delay": [
+                    {"src": src, "dst": dst, "seconds": value}
+                    for (src, dst), value in sorted(self._delay.items())
+                ],
+            }
 
     def lookup(self, src, dst):
         with self._lock:

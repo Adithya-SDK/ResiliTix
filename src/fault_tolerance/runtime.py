@@ -28,11 +28,13 @@ class FaultRuntime:
         if self._next_heartbeat is not None:  # just stepped down
             self._next_heartbeat = None
             self.detector.reset()
-        elif self.detector.expired():
-            self.detector.reset()
+        elif self.detector.consume_timeout():
             self._start_election()
 
     def run(self, stop_event, tick=0.01):
         """Loop until stop_event (a threading.Event) is set."""
+        self._next_heartbeat = None
+        self.detector.reset()
+
         while not stop_event.wait(tick):
             self.step()
